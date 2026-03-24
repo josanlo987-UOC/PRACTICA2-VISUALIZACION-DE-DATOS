@@ -1,0 +1,220 @@
+---
+title: "Practica 2: Visualización de datos"
+author: "Jorge Sánchez López"
+date: "2026-03-23"
+output: html_document
+---
+
+```{r message=FALSE, warning=FALSE, include=FALSE}
+# Instalamos solo lo necesario
+if (!require("remotes")) install.packages("remotes")
+if (!require("treemap")) install.packages("treemap")
+if (!require("sunburstR")) install.packages("sunburstR")
+if (!require("scales")) install.packages("scales")
+if (!require("lubridate")) install.packages("lubridate")
+
+# Instalación específica de ggmosaic desde GitHub para evitar errores de versión
+remotes::install_github("haleyjeppson/ggmosaic")
+
+# Cargamos todas las librerías
+library(readr)
+library(ggplot2)
+library(dplyr)
+library(lubridate)
+library(scales)
+library(treemap)
+library(sunburstR)
+library(ggmosaic)
+```
+
+### Carga y preparación de datos
+Se me han asignado las siguientes técnicas para la práctica:
+
+- Técnica básica: Gráfico de áreas (area chart).
+- Técnica avanzada: Gráfico de anillos multinivel (sunburst).
+- Técnica específica o infrecuente: Gráfico de Marimekko (Marimekko chart).
+
+Para realizar cada una de estas técnicas, he utilizado los siguientes datos:
+
+```{r message=FALSE, warning=FALSE}
+# Gráfico 1: Demanda
+df_demanda <- read_delim("df_demanda.csv", 
+                         delim = ";", escape_double = FALSE, trim_ws = TRUE)
+
+# Gráfico 2: GNI (Renta Nacional Bruta)
+data("GNI2014")
+
+# Gráfico 3: Titanic
+data("Titanic")
+df_titanic <- as.data.frame(Titanic)
+
+```
+
+## TÉCNICA BÁSICA: GRÁFICO DE ÁREAS (Demanda Energética)
+
+### Definición
+
+Se considera una evolución del gráfico de líneas. Su creación se atribuye a William Playfair (siglo XVIII), quien también inventó los gráficos de barras y de tarta. Es una forma de "cronograma cuantitativo. Es una representación gráfica que muestra la evolución de una o varias variables a lo largo del tiempo. A diferencia del gráfico de líneas, el espacio entre la línea y el eje horizontal se rellena con color, lo que enfatiza el volumen de los datos. Respecto al funcionamiento, resaltar que en la versión "apilada", cada categoría se dibuja encima de la anterior. La línea superior del gráfico representa el total acumulado, mientras que el grosor de cada franja de color indica la contribución individual de esa categoría al total en un momento dado. Ejemplos típicos: Composición del PIB por sectores (primario, secundario, terciario), evolución de las fuentes de energía en un país o, como en nuestro caso, el desglose de la demanda eléctrica.
+
+### Datos y limitaciones
+
+Requiere una variable temporal (X) y una cuantitativa (Y). Los datos deben estar organizados en series temporales. Es vital que todas las categorías compartan los mismos puntos en el tiempo para que el "apilado" sea coherente. 
+
+Limitaciones: 
+
+- Tamaño del conjunto: Funciona bien con conjuntos medianos y grandes de datos (muchos puntos en el tiempo), ya que su fuerza es mostrar la tendencia.
+
+- Número de categorías: No se recomienda usar más de 4-5 categorías. Si hay demasiadas, las áreas superiores se vuelven muy difíciles de interpretar debido a que su línea de base no es recta, sino que "heredan" la ondulación de las capas de abajo.
+
+- Valores negativos: Es muy difícil representar valores negativos en un gráfico de áreas apiladas, ya que distorsionan la suma total.
+
+### Mi visualización: Comentarios y objetivo
+
+He representado la evolución de la demanda energética en la península. Aquí comparamos la Demanda en Consumo (energía final consumida por clientes) frente a la Demanda en Barras de Central (energía bruta generada, incluyendo intercambios internacionales y deduciendo consumos de generación).
+
+El gráfico permite descubrir visualmente la diferencia entre la energía generada y la realmente consumida en Gigabatios por hora, resaltando la eficiencia y el comportamiento del mix eléctrico mes a mes durante 2024 y 2025.
+
+```{r message=FALSE, warning=FALSE}
+# Limpieza de fechas
+df_demanda <- df_demanda %>%
+  mutate(datetime = as.POSIXct(datetime, format="%Y-%m-%d %H:%M:%S"))
+
+# Generación del gráfico
+grafico_areas <- ggplot(df_demanda, aes(x = datetime, y = value, fill = name)) +
+  geom_area(alpha = 0.8, color = "white", size = 0.2) +
+  scale_fill_brewer(palette = "Set2") + 
+  scale_y_continuous(
+    labels = label_number(scale = 1e-3, suffix = "k", big.mark = ".") 
+  ) +
+  labs(
+    title = "Evolución de la Demanda Energética por Tipo",
+    subtitle = "Análisis mensual (Península)",
+    x = "Fecha",
+    y = "Demanda (GWh)",
+    fill = "Categoría"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+
+print(grafico_areas)
+```
+
+### TÉCNICA AVANZADA: SUNBURST (Población Mundial)
+
+### Definición
+
+El Sunburst o gráfico de anillos multinivel fue popularizado para visualizar estructuras jerárquicas como alternativa al Treemap tradicional. Su diseño radial permite una lectura cíclica y expansiva. Es una visualización radial que representa datos jerárquicos. Se compone de un círculo central (la raíz o nivel 0) rodeado de anillos concéntricos que representan los niveles más profundos de la jerarquía. Respecto al funcionamiento, el nodo raíz ocupa el centro. Las categorías "hijas" se despliegan en el siguiente anillo. El ángulo de cada segmento es proporcional al valor cuantitativo que representa (población, ingresos, etc.). Si un segmento del anillo interior no tiene "hijos", no se extiende hacia el anillo exterior, dejando ver la estructura real del árbol de datos. Por último, ejemplos típicos: Estructuras de directorios en un disco duro, análisis de navegación web (rutas de clics), genealogía o la distribución demográfica mundial por continentes y países.
+
+### Datos y limitaciones
+
+Utiliza datos cualitativos jerárquicos (o categóricos) organizados en niveles (Continente > País) y una variable cuantitativa absoluta (Población) que define la amplitud del ángulo. Los datos deben tener una estructura de árbol o "parent-child". Cada fila debe representar una ruta desde la raíz hasta la hoja (ejemplo: "Europa-España-Madrid").
+
+Limitaciones: 
+
+- Tamaño del conjunto: Existe un límite visual claro. Si la jerarquía tiene demasiados niveles (más de 3 o 4) o demasiadas ramas en el nivel exterior, los segmentos se vuelven tan finos que son imposibles de leer o seleccionar.
+
+- Importancia del centro: El ojo humano tiende a dar más importancia al centro del círculo. Por ello, las categorías más críticas deben ir en los niveles internos.
+
+- Valores nulos: Los niveles con valor cero o nulo rompen la continuidad visual del anillo, lo que puede confundir al espectador.
+
+### Mi visualización: Comentarios y objetivo
+
+Utilizando el dataset GNI2014, he visualizado la distribución de la población mundial. El gráfico demuestra visualmente qué continentes dominan el peso demográfico y, dentro de ellos, qué países son los protagonistas. La técnica permite un objetivo de descubrimiento, permitiendo al usuario interactuar para entender proporciones dentro de jerarquías complejas.
+
+```{r message=FALSE, warning=FALSE}
+# Preparación de los datos en formato de "ruta"
+df_sunburst_data <- GNI2014 %>%
+  group_by(continent) %>%
+  top_n(4, population) %>% # Filtramos los 4 más poblados por continente
+  ungroup() %>%
+  mutate(path = paste(continent, country, sep = "-")) %>%
+  select(path, population)
+
+# Generación del gráfico interactivo
+p_sunburst <- sunburst(df_sunburst_data, 
+                       legend = TRUE, 
+                       width = "100%", 
+                       height = 400)
+
+p_sunburst
+
+```
+
+
+### TÉCNICA ESPECÍFICA: MARIMEKKO (Supervivencia Titanic)
+
+### Definición
+
+El gráfico de Marimekko debe su nombre a la firma de diseño finlandesa Marimekko, conocida por sus patrones textiles geométricos. En análisis de datos, se popularizó en consultoría estratégica para realizar análisis de mercado complejos.
+
+Es un gráfico de barras bidimensional donde tanto el ancho de las columnas como la altura de los segmentos tienen un significado cuantitativo. El área total de cada rectángulo resultante representa el valor de la intersección de dos variables. En cuanto al funcionamiento:
+
+1.  El eje horizontal (X) determina el ancho de las columnas según el peso de una categoría (ej: el tamaño de cada clase del Titanic).
+2.  El eje vertical (Y) determina la altura según una proporción (ej: tasa de supervivencia).
+3.  A diferencia de un gráfico de barras normal, aquí la escala del eje X es del 0% al 100%, permitiendo comparar grupos de tamaños muy diferentes en una sola vista.
+
+Ejemplos típicos: Cuota de mercado de empresas frente a su rentabilidad, segmentación de clientes por región y tipo de producto, o el análisis de mortalidad en el Titanic según la clase del pasaje (nuestro caso).
+
+### Datos y limitaciones
+
+Trabaja exclusivamente con variables cualitativas (Categóricas) en ambos ejes (Clase y Supervivencia) y una variable cuantitativa de frecuencia (Número de personas) que determina el área total de los rectángulos. En cuanto a estructura, requiere una tabla de contingencia o un dataframe donde cada combinación de categorías tenga un peso asociado. Es una visualización de proporciones relativas.
+
+
+Limitaciones: 
+
+- Tamaño del conjunto: Está muy limitado a conjuntos de datos pequeños. Si una de las categorías tiene muy pocos datos (frecuencia baja), el rectángulo será una línea casi invisible, perdiendo su utilidad.
+
+- Carga cognitiva: Es la técnica más difícil de leer. Como no hay una escala común para todos los rectángulos (cada columna tiene un ancho distinto), comparar áreas de forma precisa es un reto para la percepción humana.
+
+- Orden de los datos: El orden de las categorías en los ejes X e Y cambia drásticamente la percepción del gráfico; se debe elegir un orden lógico (como la jerarquía de las clases del Titanic) para que tenga sentido.
+
+### Mi visualización: Comentarios y objetivo
+
+Represento aquí la Supervivencia en el Titanic. El ancho de las columnas resalta que la 'Tripulación' (Crew) era el grupo más numeroso, mientras que la altura (el bloque verde) demuestra que la tasa de supervivencia fue drásticamente mayor en la 1ª Clase. Esta técnica permite alcanzar el objetivo de comparar desigualdades entre grupos de tamaños muy dispares de un solo vistazo.
+
+```{r message=FALSE, warning=FALSE}
+grafico_marimekko <- ggplot(data = df_titanic) +
+  geom_mosaic(aes(weight = Freq, x = product(Class), fill = Survived)) +
+  scale_fill_manual(values = c("No" = "#e74c3c", "Yes" = "#2ecc71"), 
+                    name = "¿Sobrevivió?") +
+  labs(
+    title = "Gráfico de Marimekko: Supervivencia en el Titanic",
+    subtitle = "Ancho = Tamaño de Clase | Alto = Proporción Supervivencia",
+    x = "Clase del Pasajero",
+    y = "Proporción de Supervivencia"
+  ) +
+  theme_minimal() +
+  theme(panel.grid.major = element_blank(), 
+        panel.grid.minor = element_blank())
+
+print(grafico_marimekko)
+```
+
+
+## Anexo: Fuente de datos y origen
+
+Para la realización de esta práctica se han utilizado tres conjuntos de datos abiertos, seleccionados por su idoneidad para las técnicas de visualización aplicadas:
+
+**1. Evolución de la Demanda Eléctrica (Gráfico de Áreas):**
+
+- Fuente: ESIOS - Red Eléctrica de España (REE)
+
+- Descripción: Datos de demanda de energía eléctrica en la Península, diferenciando entre la demanda en consumo y la demanda en barras de central (generación bruta).
+
+- Enlace: https://www.esios.ree.es/es
+
+**2. Producto Nacional Bruto y Población (Gráfico Sunburst):**
+
+- Fuente: Banco Mundial (vía paquete treemap en R).
+
+- Descripción: Dataset GNI2014 que registra la Renta Nacional Bruta (GNI) per cápita en dólares y el total de población por país y continente para el año 2014.
+
+- Enlace: https://data.worldbank.org/
+
+**3. Supervivencia del Titanic (Gráfico de Marimekko):**
+
+- Fuente: Dataset interno de R (datasets::Titanic).
+
+- Descripción: Tabla de contingencia que resume los datos sobre la supervivencia de los pasajeros del transatlántico Titanic, clasificados por clase social, sexo y edad.
+
+- Origen histórico: British Board of Trade (1912).
